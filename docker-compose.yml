@@ -162,27 +162,15 @@ services:
       # Core now owns setup). godotenv won't clobber a set env var.
       - SETUP_BOOTSTRAP_TOKEN=${MAINTAINERD_AUTH_SETUP_TOKEN:-}
       - GRPC_ENABLED=${MAINTAINERD_AUTH_GRPC_ENABLED:-}
-      # Browser origins allowed to call auth's API cross-origin.
+      # CORS_ALLOWED_ORIGINS is deliberately NOT set.
       #
-      # These are the OTHER services' consoles. Auth's own two (console.auth.… and
-      # identity.auth.…) need no entry: they sit under APP_FRONTEND_*_HOSTNAME, so
-      # CORSMiddleware's originMatchesTenantHost branch already recognises them.
-      # Every other console is on its own domain and needs an explicit grant.
-      #
-      # THIS IS AUTH'S OPERATOR-FACING MECHANISM, not a workaround for one. Its
-      # CORS middleware draws from three sources, and this is the first: an
-      # operator-configured allow-list that needs no tenant context. The second
-      # (tenant-surface hosts) covers auth's own surfaces. The third — a
-      # `cors_origin_uri` registered against a client — is the one intended for
-      # third-party apps, and it does NOT currently work on the API host: the
-      # registry is scoped to a tenant derived from APP_FRONTEND_*_HOSTNAME, and
-      # the API host is neither of those, so the lookup fails closed. Until that is
-      # resolved in auth, an origin on its own domain has to be listed here.
-      #
-      # Adding an origin here does not weaken the rule it participates in: a
-      # wildcard is still never combined with credentials, and an origin absent
-      # from all three sources is still denied.
-      - CORS_ALLOWED_ORIGINS=https://console.maintainerd.local,https://console.secret.maintainerd.local
+      # The other services' console origins (console.maintainerd.local,
+      # console.secret.maintainerd.local) are now allowed through auth's per-client
+      # `cors_origin_uri` registry, which core registers over gRPC during setup —
+      # the same self-service mechanism a third-party app uses. That registry now
+      # works on the shared API host (it is a deployment-wide, non-credentialed
+      # lookup), so the static env allow-list this used to need is gone. Leaving it
+      # set would hide a registry regression behind the band-aid.
     init: true
     extra_hosts:
       - "host.docker.internal:host-gateway"
