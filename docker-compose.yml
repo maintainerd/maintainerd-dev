@@ -713,6 +713,22 @@ services:
       # would connect and then have every mint refused. Resolves on the compose
       # network via the nginx alias.
       AUTH_TOKEN_URL: "https://identity-api.auth.maintainerd.local/api/v1/oauth/token"
+      # The BROWSER-facing identity app, published to the console through
+      # GET /api/v1/capabilities as auth.authorize_endpoint.
+      #
+      # A THIRD auth host, and the distinction is the whole point. This is NOT
+      # AUTH_ISSUER above: the issuer (identity-api.…) is the API, and its
+      # /api/v1/oauth/authorize answers JSON — an OAuth error body or a
+      # {redirect_uri} — so a browser sent there lands on text, never a login
+      # form. The page a human signs in on is served by the identity APP at
+      # identity.auth.… , which then calls that API. Auth's own console makes the
+      # same split (VITE_OAUTH_ISSUER_URL is identity.… , not identity-api.…).
+      #
+      # Unset means core OMITS authorize_endpoint from its capability payload
+      # rather than guessing one, and the console falls back to its own build-time
+      # origin — so leaving this blank is safe but leaves the console reliant on a
+      # value core cannot verify. Set it, and the console follows the server.
+      APP_FRONTEND_IDENTITY_HOSTNAME: "https://identity.auth.maintainerd.local"
       # Which makes the local CA a requirement: that hop is https through nginx,
       # and this distroless image's trust store has no local CA. Narrowing trust
       # to only this CA is safe here because every outbound origin in this stack is
