@@ -784,6 +784,24 @@ services:
       - ./.certs/grpc:/etc/maintainerd/grpc-certs:ro
       # The local CA, for the https hop to Auth's token endpoint (SSL_CERT_FILE).
       - ./.certs:/etc/maintainerd/ca:ro
+      # STEWARD_KEY_DIR — the service-client private keys core mints, one PEM per
+      # service (secret-control, runtime-control, agent-control).
+      #
+      # A NAMED VOLUME, because losing these WEDGES THE INSTALL. The keypair is
+      # minted once and its public half is registered in auth; core keeps the
+      # private half here. On the container's writable layer it died with every
+      # `up --build`, while auth kept the clients — so the steward found the client
+      # already registered with no key to prove it, and said so on every pass:
+      #
+      #   auth client "secret-control" already exists but no local private key
+      #   was found for service "secret"
+      #
+      # It cannot self-heal by design, and correctly so: re-minting would have to
+      # rotate the key in auth, which is a credential rotation and not something a
+      # reconcile loop should do unasked. So the keys have to outlive the container.
+      # Same lifetime rule as the databases above — core's durable state must not be
+      # more ephemeral than auth's record of it.
+      - core-steward-keys:/var/lib/maintainerd-core
     ports:
       - "9080:8080"
       - "9081:8081"
@@ -820,6 +838,10 @@ volumes:
   postgres-data:
   core-db-data:
   secret-db-data:
+  # Core's minted service-client private keys. Grouped with the databases because
+  # it has the same lifetime rule: auth holds the public half, so losing this
+  # alone leaves a client registered that nothing can authenticate as.
+  core-steward-keys:
   redis-data:
   rabbitmq-data:
   go-mod-cache:
