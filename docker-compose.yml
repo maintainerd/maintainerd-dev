@@ -418,6 +418,25 @@ services:
       POSTGRES_USER: core
       POSTGRES_PASSWORD: corepass
       POSTGRES_DB: core
+    # A NAMED VOLUME, and this is a correctness fix rather than tidiness.
+    #
+    # Auth's database lives in the named `postgres-data` volume, so it survives
+    # anything short of `down -v`. Core's used to live in the ANONYMOUS volume the
+    # postgres image declares, which does not — so recreating this container threw
+    # core's data away while auth's persisted, and that asymmetry produces an
+    # install that CANNOT BE REPAIRED.
+    #
+    # Auth's setup window is a durable one-shot: once it reports complete it refuses
+    # the calls that mint core's control key, its control client, and the console's
+    # OAuth client — and nothing else ever creates them. Core coming back empty
+    # against an auth that is already locked means core can never authenticate to
+    # auth again, the steward waits forever for a control identity, and no console
+    # client exists to sign anyone in. See core's ErrInstallInconsistent.
+    #
+    # Naming it gives all three databases the same lifetime, so they are reset
+    # together or not at all.
+    volumes:
+      - core-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U core -d core"]
       interval: 2s
@@ -435,6 +454,13 @@ services:
       POSTGRES_USER: secret
       POSTGRES_PASSWORD: secretpass
       POSTGRES_DB: secret
+    # Named for the same reason as core-db above: all three databases must have
+    # the same lifetime. Secret's is a real vault (tenant → project → environment
+    # → folder → secret → immutable versions) whose values are encrypted under a
+    # root key held outside it, so silently losing the ciphertext on a container
+    # recreate is worse here than anywhere else.
+    volumes:
+      - secret-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U secret -d secret"]
       interval: 2s
@@ -788,7 +814,12 @@ services:
     restart: unless-stopped
 
 volumes:
+  # The three service databases. They must be reset TOGETHER — see the comment on
+  # maintainerd-core-db for why a partial reset produces an install that cannot be
+  # repaired. `postgres-data` is auth's.
   postgres-data:
+  core-db-data:
+  secret-db-data:
   redis-data:
   rabbitmq-data:
   go-mod-cache:
